@@ -13,10 +13,13 @@ input,select,button{font:inherit;color:inherit;background:var(--card);border:1px
 .primary{background:var(--blue);border-color:var(--blue);color:var(--bg);font-weight:600}
 [hidden]{display:none!important}
 form,.card{background:var(--card);border-radius:14px;margin-bottom:12px}
-form{padding:12px;display:grid;gap:8px;grid-template-columns:1fr 1fr}
+form{padding:12px;display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 form label{font-size:13px;color:var(--sub);min-width:0}
 form input{background:var(--bg)}
 form .full{grid-column:1/-1}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
+input::-webkit-date-and-time-value{text-align:left}
+.cars{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin-bottom:12px}.cars button{width:auto}
 .bar{display:flex;gap:8px;margin-bottom:12px}
 summary{padding:12px;cursor:pointer;font-weight:600}
 summary span{display:block;font-weight:400;color:var(--sub);font-size:15px}
@@ -25,12 +28,14 @@ th,td{padding:8px 4px;border-top:1px solid var(--sep);text-align:right;white-spa
 th:first-child,td:first-child{text-align:left;padding-left:12px}
 th{font-size:12px;color:var(--sub)}
 td button{width:36px;border:0;padding:0;color:var(--red)}
+dialog{margin:auto;width:min(92vw,360px);border:1px solid var(--sep);border-radius:14px;background:var(--card);color:var(--label);padding:16px}dialog form{padding:0;margin:0;grid-template-columns:minmax(0,1fr)}
 #msg{color:var(--red);margin-bottom:8px}
 </style></head><body>
 <h1>⛽ TankTracker</h1>
 <p id="msg" role="alert"></p>
 <button id="login" class="primary" hidden>Mit Google anmelden</button>
 <main id="app" hidden>
+<div class="cars"><select id="car" aria-label="Auto wählen"></select><button id="addCar">+ Auto</button><button id="renameCar" aria-label="Auto bearbeiten">✎</button></div>
 <form id="form">
 <label class="full">Datum<input id="date" type="date" required></label>
 <label>Betrag in €<input id="amount" inputmode="decimal" required placeholder="70,00"></label>
@@ -40,6 +45,7 @@ td button{width:36px;border:0;padding:0;color:var(--red)}
 </form>
 <div class="bar"><select id="filter" aria-label="Monat filtern"></select><button id="compact">Kompakt</button></div>
 <div id="list"></div>
+<dialog id="dlg"><form id="carForm" method="dialog"><label>Name<input id="carName" required placeholder="z. B. Golf"></label><label>Kraftstoff<select id="fuel"><option value="">Bitte wählen</option><option>Super E5</option><option>Super E10</option><option>Super Plus</option><option>Diesel</option><option>Autogas (LPG)</option></select></label><button class="primary">Speichern</button><button type="button" id="cancel">Abbrechen</button></form></dialog>
 </main>
 <script type="module">
 const V='https://www.gstatic.com/firebasejs/12.0.0/';
@@ -54,22 +60,25 @@ const $=id=>document.getElementById(id);
 const num=s=>Number(s.trim().replace(',','.'));
 const fmt=(n,d=2)=>n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
 const month=m=>new Date(m+'-15').toLocaleDateString('de-DE',{month:'long',year:'numeric'});
-let rows=[],stop;const closed=new Set();
+let all=[],rows=[],cars={},car=localStorage.getItem('car')||'auto1',stop;const closed=new Set();
 const today=()=>new Date().toLocaleDateString('sv-SE');
 $('date').value=today();
 $('login').onclick=()=>A.signInWithPopup(auth,new A.GoogleAuthProvider()).catch(e=>$('msg').textContent='Anmeldung fehlgeschlagen: '+e.code);
 A.onAuthStateChanged(auth,u=>{
  $('login').hidden=!!u;$('app').hidden=!u;stop?.();
- if(u)stop=F.onSnapshot(col,s=>{rows=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.date.localeCompare(b.date));$('msg').textContent='';render()},e=>$('msg').textContent='Kein Zugriff ('+e.code+'). Prüfe die Regeln in Firebase.');
+ if(u)stop=F.onSnapshot(col,s=>{const docs=s.docs.map(d=>({id:d.id,...d.data()}));cars={auto1:{name:'Mein Auto',fuel:''}};docs.filter(d=>d.type==='car').forEach(d=>cars[d.id]={name:d.name,fuel:d.fuel||''});all=docs.filter(d=>d.type!=='car').sort((a,b)=>a.date.localeCompare(b.date));$('msg').textContent='';render()},e=>$('msg').textContent='Kein Zugriff ('+e.code+'). Prüfe die Regeln in Firebase.');
 });
 $('form').oninput=()=>{const l=num($('amount').value)/num($('price').value);$('preview').textContent=l>0&&isFinite(l)?'Liter: '+fmt(l):''};
 $('form').onsubmit=e=>{
  e.preventDefault();const amount=num($('amount').value),price=num($('price').value);
  if(!(amount>0&&price>0)){$('msg').textContent='Bitte Betrag und Preis als Zahl eingeben.';return}
- F.addDoc(col,{date:$('date').value,amount,price,car:'auto1'}).catch(e=>$('msg').textContent='Nicht gespeichert: '+e.code);
+ F.addDoc(col,{date:$('date').value,amount,price,car}).catch(e=>$('msg').textContent='Nicht gespeichert: '+e.code);
  $('form').reset();$('date').value=today();$('preview').textContent='';$('msg').textContent='';
 };
 function render(){
+ if(!cars[car])car='auto1';
+ $('car').replaceChildren(...Object.entries(cars).map(([id,n])=>new Option(n.fuel?n.name+' ('+n.fuel+')':n.name,id,false,id===car)));
+ rows=all.filter(x=>(x.car||'auto1')===car);
  const months=[...new Set(rows.map(r=>r.date.slice(0,7)))].reverse();
  const sel=months.includes($('filter').value)?$('filter').value:'';
  $('filter').innerHTML='<option value="">Alle Monate</option>'+months.map(m=>`<option value="${m}">${month(m)}</option>`).join('');
@@ -81,7 +90,15 @@ function render(){
  document.querySelectorAll('details').forEach(d=>d.ontoggle=()=>d.open?closed.delete(d.dataset.m):closed.add(d.dataset.m));
 }
 $('filter').onchange=render;
-$('compact').onclick=()=>{const d=[...document.querySelectorAll('details')],open=d.some(x=>x.open);d.forEach(x=>{x.open=!open;open?closed.add(x.dataset.m):closed.delete(x.dataset.m)})};
+const pick=id=>{car=id;localStorage.setItem('car',id);render()};
+const fail=e=>$('msg').textContent='Nicht gespeichert: '+e.code;
+$('car').onchange=()=>pick($('car').value);
+let editing;
+const openCar=id=>{editing=id;$('carName').value=id?cars[id].name:'';$('fuel').value=id?cars[id].fuel:'';$('dlg').showModal()};
+$('addCar').onclick=()=>openCar(null);
+$('renameCar').onclick=()=>openCar(car);
+$('cancel').onclick=()=>$('dlg').close();
+$('carForm').onsubmit=()=>{const name=$('carName').value.trim(),fuel=$('fuel').value;if(!name)return;const d=editing?F.doc(col,editing):F.doc(col);F.setDoc(d,{type:'car',name,fuel}).catch(fail);cars[d.id]={name,fuel};pick(d.id)};
 let armed;
 $('list').onclick=e=>{const b=e.target.closest('[data-del]');if(!b)return;
  if(armed===b.dataset.del){F.deleteDoc(F.doc(col,armed));return}
