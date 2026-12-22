@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>TankTracker</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="color-scheme" content="light dark"><meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--bg:#f2f2f7;--card:#fff;--label:#111114;--sub:#6e6e76;--sep:#d4d4da;--blue:#0a63d6;--red:#d70015}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--label:#f5f5f7;--sub:#9a9aa2;--sep:#3a3a3c;--blue:#5aa9ff;--red:#ff6961}}
+body{background:var(--bg);color:var(--label);font:17px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;max-width:640px;margin:auto;padding:max(16px,env(safe-area-inset-top)) 12px 32px}
+h1{font-size:32px;margin-bottom:12px}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--sep);border-radius:12px;min-height:44px;padding:0 12px;width:100%}
+.primary{background:var(--blue);border-color:var(--blue);color:var(--bg);font-weight:600}
+[hidden]{display:none!important}
+form,.card{background:var(--card);border-radius:14px;margin-bottom:12px}
+form{padding:12px;display:grid;gap:8px;grid-template-columns:1fr 1fr}
+form label{font-size:13px;color:var(--sub);min-width:0}
+form input{background:var(--bg)}
+form .full{grid-column:1/-1}
+.bar{display:flex;gap:8px;margin-bottom:12px}
+summary{padding:12px;cursor:pointer;font-weight:600}
+summary span{display:block;font-weight:400;color:var(--sub);font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 4px;border-top:1px solid var(--sep);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:12px}
+th{font-size:12px;color:var(--sub)}
+td button{width:36px;border:0;padding:0;color:var(--red)}
+#msg{color:var(--red);margin-bottom:8px}
+</style></head><body>
+<h1>⛽ TankTracker</h1>
+<p id="msg" role="alert"></p>
+<button id="login" class="primary" hidden>Mit Google anmelden</button>
+<main id="app" hidden>
+<form id="form">
+<label class="full">Datum<input id="date" type="date" required></label>
+<label>Betrag in €<input id="amount" inputmode="decimal" required placeholder="70,00"></label>
+<label>€ pro Liter<input id="price" inputmode="decimal" required placeholder="1,749"></label>
+<p class="full" id="preview"></p>
+<button class="primary full">Speichern</button>
+</form>
+<div class="bar"><select id="filter" aria-label="Monat filtern"></select><button id="compact">Kompakt</button></div>
+<div id="list"></div>
+</main>
+<script type="module">
+const V='https://www.gstatic.com/firebasejs/12.0.0/';
+const {initializeApp}=await import(V+'firebase-app.js');
+const A=await import(V+'firebase-auth.js');
+const F=await import(V+'firebase-firestore.js');
+const app=initializeApp({apiKey:"AIzaSyDHbBNH9TiLsIXJWuXO8-l8qUkxu1gmH1U",authDomain:"tanktracker-ef49a.firebaseapp.com",projectId:"tanktracker-ef49a",storageBucket:"tanktracker-ef49a.firebasestorage.app",messagingSenderId:"245265538626",appId:"1:245265538626:web:a2e874762af1582da897db"});
+const auth=A.getAuth(app);
+const db=F.initializeFirestore(app,{localCache:F.persistentLocalCache()});
+const col=F.collection(db,'tankungen');
+const $=id=>document.getElementById(id);
+const num=s=>Number(s.trim().replace(',','.'));
+const fmt=(n,d=2)=>n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
+const month=m=>new Date(m+'-15').toLocaleDateString('de-DE',{month:'long',year:'numeric'});
+let rows=[],stop;const closed=new Set();
+const today=()=>new Date().toLocaleDateString('sv-SE');
+$('date').value=today();
+$('login').onclick=()=>A.signInWithPopup(auth,new A.GoogleAuthProvider()).catch(e=>$('msg').textContent='Anmeldung fehlgeschlagen: '+e.code);
+A.onAuthStateChanged(auth,u=>{
+ $('login').hidden=!!u;$('app').hidden=!u;stop?.();
+ if(u)stop=F.onSnapshot(col,s=>{rows=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.date.localeCompare(b.date));$('msg').textContent='';render()},e=>$('msg').textContent='Kein Zugriff ('+e.code+'). Prüfe die Regeln in Firebase.');
+});
+$('form').oninput=()=>{const l=num($('amount').value)/num($('price').value);$('preview').textContent=l>0&&isFinite(l)?'Liter: '+fmt(l):''};
+$('form').onsubmit=e=>{
+ e.preventDefault();const amount=num($('amount').value),price=num($('price').value);
+ if(!(amount>0&&price>0)){$('msg').textContent='Bitte Betrag und Preis als Zahl eingeben.';return}
+ F.addDoc(col,{date:$('date').value,amount,price,car:'auto1'}).catch(e=>$('msg').textContent='Nicht gespeichert: '+e.code);
+ $('form').reset();$('date').value=today();$('preview').textContent='';$('msg').textContent='';
+};
+function render(){
+ const months=[...new Set(rows.map(r=>r.date.slice(0,7)))].reverse();
+ const sel=months.includes($('filter').value)?$('filter').value:'';
+ $('filter').innerHTML='<option value="">Alle Monate</option>'+months.map(m=>`<option value="${m}">${month(m)}</option>`).join('');
+ $('filter').value=sel;
+ $('list').innerHTML=months.filter(m=>!sel||m===sel).map(m=>{
+  const r=rows.filter(x=>x.date.startsWith(m));
+  const sum=r.reduce((s,x)=>s+x.amount,0),lit=r.reduce((s,x)=>s+x.amount/x.price,0);
+  return `<details class="card" data-m="${m}" ${closed.has(m)?'':'open'}><summary>${month(m)}<span>${fmt(sum)} €, ${fmt(lit)} L</span></summary><table><tr><th>Datum</th><th>Betrag</th><th>€/L</th><th>Liter</th><th></th></tr>${r.map(x=>`<tr><td>${x.date.slice(8)}.${x.date.slice(5,7)}.</td><td>${fmt(x.amount)} €</td><td>${fmt(x.price,3)}</td><td>${fmt(x.amount/x.price)}</td><td><button data-del="${x.id}" aria-label="Löschen">✕</button></td></tr>`).join('')}</table></details>`}).join('')||'<p>Noch keine Einträge. Trage oben deine erste Tankung ein.</p>';
+ document.querySelectorAll('details').forEach(d=>d.ontoggle=()=>d.open?closed.delete(d.dataset.m):closed.add(d.dataset.m));
+}
+$('filter').onchange=render;
+$('compact').onclick=()=>{const d=[...document.querySelectorAll('details')],open=d.some(x=>x.open);d.forEach(x=>{x.open=!open;open?closed.add(x.dataset.m):closed.delete(x.dataset.m)})};
+let armed;
+$('list').onclick=e=>{const b=e.target.closest('[data-del]');if(!b)return;
+ if(armed===b.dataset.del){F.deleteDoc(F.doc(col,armed));return}
+ armed=b.dataset.del;b.textContent='Ja?';setTimeout(()=>{armed=null;b.textContent='✕'},3000)};
+navigator.serviceWorker?.register('sw.js');
+</script></body></html>
