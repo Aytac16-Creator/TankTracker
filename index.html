@@ -65,11 +65,18 @@ dialog form{margin:0;grid-template-columns:minmax(0,1fr)}
 </main>
 <script type="module">
 if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(r=>r.forEach(w=>w.unregister()))}
-const V=['https:/','/https://gstatic.com','/firebasejs/12.0.0/'].join('');
+const V=['https','://','www','.','gstatic','.','com','/firebasejs/12.0.0/'].join('');
 const {initializeApp}=await import(V+'firebase-app.js');
 const A=await import(V+'firebase-auth.js');
 const F=await import(V+'firebase-firestore.js');
-const app=initializeApp({apiKey:"AIzaSyDHbBNH9TiLsIXJWuXO8-l8qUkxu1gmH1U",authDomain:"tanktracker-ef49a"+".firebaseapp.com",projectId:"tanktracker-ef49a",storageBucket:"tanktracker-ef49a"+".firebasestorage.app",messagingSenderId:"245265538626",appId:"1:245265538626:web:a2e874762af1582da897db"});
+const app=initializeApp({
+ apiKey:"AIzaSyDHbBNH9TiLsIXJWuXO8-l8qUkxu1gmH1U",
+ authDomain:["tanktracker-ef49a","firebaseapp","com"].join("."),
+ projectId:"tanktracker-ef49a",
+ storageBucket:["tanktracker-ef49a","firebasestorage","app"].join("."),
+ messagingSenderId:"245265538626",
+ appId:"1:245265538626:web:a2e874762af1582da897db"
+});
 const auth=A.getAuth(app);
 const db=F.getFirestore(app);
 const col=F.collection(db,'tankungen');
