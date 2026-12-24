@@ -8,9 +8,7 @@
 :root{--bg:#eef2f1;--card:#fff;--field:#f1f5f4;--label:#10201d;--sub:#5d706c;--sep:#d8e1df;--blue:#08766b;--on:#fff;--red:#c4162a}
 @media(prefers-color-scheme:dark){:root{--bg:#07100f;--card:#14211f;--field:#1d2d2a;--label:#eef6f4;--sub:#93a8a3;--sep:#2b3d3a;--blue:#3fd0b6;--on:#04201b;--red:#ff7b7b}}
 body{background:var(--bg);color:var(--label);font:17px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;max-width:640px;margin:auto;padding:max(16px,env(safe-area-inset-top)) 14px 32px}
-h1{display:flex;align-items:center;gap:12px;font-size:32px;margin-bottom:8px}h1 svg{width:48px;height:48px}h1 span{font-weight:900;font-style:italic;letter-spacing:-1px;padding-right:4px;background:linear-gradient(90deg,var(--blue),var(--label));-webkit-background-clip:text;background-clip:text;color:transparent}
-.userbar{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--sub);margin-bottom:12px;gap:8px}
-.userbar button{width:auto;height:30px;padding:0 10px;font-size:13px;border-radius:10px}
+h1{display:flex;align-items:center;gap:12px;font-size:32px;margin-bottom:16px}h1 svg{width:48px;height:48px}h1 span{font-weight:900;font-style:italic;letter-spacing:-1px;padding-right:4px;background:linear-gradient(90deg,var(--blue),var(--label));-webkit-background-clip:text;background-clip:text;color:transparent}
 input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--sep);border-radius:14px;height:52px;padding:0 14px;width:100%}
 select{-webkit-appearance:none;appearance:none;padding-right:34px;background-image:linear-gradient(45deg,transparent 50%,var(--sub) 50%),linear-gradient(135deg,var(--sub) 50%,transparent 50%);background-position:calc(100% - 19px) 50%,calc(100% - 13px) 50%;background-size:6px 6px;background-repeat:no-repeat}
 input{background:var(--field)}
@@ -40,13 +38,13 @@ th,td{padding:10px 4px;border-top:1px solid var(--sep);text-align:right;white-sp
 th:first-child,td:first-child{text-align:left;padding-left:16px}
 th{font-size:12px;color:var(--sub)}
 td button{width:30px;height:32px;background:none;border:0;padding:0;color:var(--red)}
+.card td.note{text-align:left;white-space:normal;overflow-wrap:anywhere;border:0;padding:0 16px 10px;color:var(--sub);font-size:14px}
 dialog{margin:auto;width:min(92vw,360px);border:1px solid var(--sep);border-radius:20px;background:var(--card);color:var(--label);padding:4px}
 dialog form{margin:0;grid-template-columns:minmax(0,1fr)}
 #delCar{color:var(--red)}
-#msg{color:var(--red);margin-bottom:8px;font-weight:600}
+#msg{color:var(--red);margin-bottom:8px}
 </style></head><body>
 <h1><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#0b8f7d"/><stop offset="1" stop-color="#064a52"/></linearGradient></defs><rect width="48" height="48" rx="13" fill="url(#g)"/><rect x="11" y="10" width="18" height="28" rx="3" fill="#fff"/><rect x="14" y="14" width="12" height="8" rx="1.5" fill="#064a52"/><path d="M29 24h3a2 2 0 0 1 2 2v7a2.5 2.5 0 0 0 5 0V19l-6-6" fill="none" stroke="#ffd166" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>TankTracker</span></h1>
-<div id="userbar" class="userbar" hidden><span id="userEmail"></span><button type="button" id="logout">Abmelden</button></div>
 <p id="msg" role="alert"></p>
 <button id="login" class="primary" hidden>Mit Google anmelden</button>
 <main id="app" hidden>
@@ -56,6 +54,7 @@ dialog form{margin:0;grid-template-columns:minmax(0,1fr)}
 <label class="full">Datum<input id="date" type="date" required></label>
 <label>Betrag in €<input id="amount" inputmode="decimal" required placeholder="70,00"></label>
 <label>€ pro Liter<input id="price" inputmode="decimal" required placeholder="1,749"></label>
+<label class="full">Bemerkung (optional)<input id="note" maxlength="200" placeholder="z. B. Aral, Autobahn"></label>
 <p class="full" id="preview"></p>
 <button class="primary full" id="save">Speichern</button><button type="button" class="full" id="stopEdit" hidden>Abbrechen</button>
 </form>
@@ -64,21 +63,13 @@ dialog form{margin:0;grid-template-columns:minmax(0,1fr)}
 <dialog id="dlg"><form id="carForm" method="dialog"><label>Name<input id="carName" required placeholder="z. B. Golf"></label><label>Kraftstoff<select id="fuel"><option value="">Bitte wählen</option><option>Super E5</option><option>Super E10</option><option>Super Plus</option><option>Diesel</option><option>Autogas (LPG)</option></select></label><button class="primary">Speichern</button><button type="button" id="delCar">Auto löschen</button><button type="button" id="cancel">Abbrechen</button></form></dialog>
 </main>
 <script type="module">
-if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(r=>r.forEach(w=>w.unregister()))}
-const V=['https','://','www','.','gstatic','.','com','/firebasejs/12.0.0/'].join('');
+const V='https://www.gstatic.com/firebasejs/12.0.0/';
 const {initializeApp}=await import(V+'firebase-app.js');
 const A=await import(V+'firebase-auth.js');
 const F=await import(V+'firebase-firestore.js');
-const app=initializeApp({
- apiKey:"AIzaSyDHbBNH9TiLsIXJWuXO8-l8qUkxu1gmH1U",
- authDomain:["tanktracker-ef49a","firebaseapp","com"].join("."),
- projectId:"tanktracker-ef49a",
- storageBucket:["tanktracker-ef49a","firebasestorage","app"].join("."),
- messagingSenderId:"245265538626",
- appId:"1:245265538626:web:a2e874762af1582da897db"
-});
+const app=initializeApp({apiKey:"AIzaSyDHbBNH9TiLsIXJWuXO8-l8qUkxu1gmH1U",authDomain:"tanktracker-ef49a.firebaseapp.com",projectId:"tanktracker-ef49a",storageBucket:"tanktracker-ef49a.firebasestorage.app",messagingSenderId:"245265538626",appId:"1:245265538626:web:a2e874762af1582da897db"});
 const auth=A.getAuth(app);
-const db=F.getFirestore(app);
+const db=F.initializeFirestore(app,{localCache:F.persistentLocalCache()});
 const col=F.collection(db,'tankungen');
 const $=id=>document.getElementById(id);
 const num=s=>Number(s.trim().replace(',','.'));
@@ -88,13 +79,9 @@ let all=[],rows=[],cars={},car=localStorage.getItem('car')||'auto1',stop;const c
 const today=()=>new Date().toLocaleDateString('sv-SE');
 $('date').value=today();
 $('login').onclick=()=>A.signInWithPopup(auth,new A.GoogleAuthProvider()).catch(e=>$('msg').textContent='Anmeldung fehlgeschlagen: '+e.code);
-$('logout').onclick=()=>A.signOut(auth);
 A.onAuthStateChanged(auth,u=>{
- $('login').hidden=!!u;$('app').hidden=!u;$('userbar').hidden=!u;stop?.();
- if(u){
-  $('userEmail').textContent='Angemeldet: '+(u.email||'Unbekannt');
-  stop=F.onSnapshot(col,s=>{const docs=s.docs.map(d=>({id:d.id,...d.data()}));cars={auto1:{name:'Mein Auto',fuel:''}};docs.filter(d=>d.type==='car').forEach(d=>cars[d.id]={name:d.name,fuel:d.fuel||''});docs.filter(d=>d.deleted).forEach(d=>delete cars[d.id]);all=docs.filter(d=>d.type!=='car').sort((a,b)=>a.date.localeCompare(b.date));$('msg').textContent='';render()},e=>$('msg').textContent='Kein Zugriff ('+e.code+') für '+u.email+'. Prüfe die Regeln in Firebase.');
- }
+ $('login').hidden=!!u;$('app').hidden=!u;stop?.();
+ if(u)stop=F.onSnapshot(col,s=>{const docs=s.docs.map(d=>({id:d.id,...d.data()}));cars={auto1:{name:'Mein Auto',fuel:''}};docs.filter(d=>d.type==='car').forEach(d=>cars[d.id]={name:d.name,fuel:d.fuel||''});docs.filter(d=>d.deleted).forEach(d=>delete cars[d.id]);all=docs.filter(d=>d.type!=='car').sort((a,b)=>a.date.localeCompare(b.date));$('msg').textContent='';render()},e=>$('msg').textContent='Kein Zugriff ('+e.code+'). Prüfe die Regeln in Firebase.');
 });
 $('form').oninput=()=>{const l=num($('amount').value)/num($('price').value);$('preview').textContent=l>0&&isFinite(l)?'Liter: '+fmt(l):''};
 let editId;
@@ -103,10 +90,11 @@ $('stopEdit').onclick=endEdit;
 $('form').onsubmit=e=>{
  e.preventDefault();const amount=num($('amount').value),price=num($('price').value);
  if(!(amount>0&&price>0)){$('msg').textContent='Bitte Betrag und Preis als Zahl eingeben.';return}
- const data={date:$('date').value,amount,price};
+ const data={date:$('date').value,amount,price,note:$('note').value.trim()};
  (editId?F.updateDoc(F.doc(col,editId),data):F.addDoc(col,{...data,car})).catch(e=>$('msg').textContent='Nicht gespeichert: '+e.code);
  endEdit();$('msg').textContent='';
 };
+const esc=t=>t.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 function render(){
  if(!cars[car])car=Object.keys(cars)[0]||'auto1';
  $('car').replaceChildren(...Object.entries(cars).map(([id,n])=>new Option(n.fuel?n.name+' ('+n.fuel+')':n.name,id,false,id===car)));
@@ -121,7 +109,7 @@ function render(){
  $('list').innerHTML=months.filter(m=>!sel||m===sel).map(m=>{
   const r=rows.filter(x=>x.date.startsWith(m));
   const sum=r.reduce((s,x)=>s+x.amount,0),lit=r.reduce((s,x)=>s+x.amount/x.price,0);
-  return `<details class="card" data-m="${m}" ${closed.has(m)?'':'open'}><summary>${month(m)}<span>${fmt(sum)} €, ${fmt(lit)} L</span></summary><table><tr><th>Datum</th><th>Betrag</th><th>€/L</th><th>Liter</th><th></th></tr>${r.map(x=>`<tr><td>${x.date.slice(8)}.${x.date.slice(5,7)}.</td><td>${fmt(x.amount)} €</td><td>${fmt(x.price,3)}</td><td>${fmt(x.amount/x.price)}</td><td><button data-edit="${x.id}" aria-label="Bearbeiten">✎</button><button data-del="${x.id}" aria-label="Löschen">✕</button></td></tr>`).join('')}</table></details>`}).join('')||'<p>Noch keine Einträge. Trage oben deine erste Tankung ein.</p>';
+  return `<details class="card" data-m="${m}" ${closed.has(m)?'':'open'}><summary>${month(m)}<span>${fmt(sum)} €, ${fmt(lit)} L</span></summary><table><tr><th>Datum</th><th>Betrag</th><th>€/L</th><th>Liter</th><th></th></tr>${r.map(x=>`<tr><td>${x.date.slice(8)}.${x.date.slice(5,7)}.</td><td>${fmt(x.amount)} €</td><td>${fmt(x.price,3)}</td><td>${fmt(x.amount/x.price)}</td><td><button data-edit="${x.id}" aria-label="Bearbeiten">✎</button><button data-del="${x.id}" aria-label="Löschen">✕</button></td></tr>${x.note?`<tr><td class="note" colspan="5">${esc(x.note)}</td></tr>`:''}`).join('')}</table></details>`}).join('')||'<p>Noch keine Einträge. Trage oben deine erste Tankung ein.</p>';
  document.querySelectorAll('details').forEach(d=>d.ontoggle=()=>d.open?closed.delete(d.dataset.m):closed.add(d.dataset.m));
 }
 $('filter').onchange=render;
@@ -146,8 +134,9 @@ $('carForm').onsubmit=()=>{const name=$('carName').value.trim(),fuel=$('fuel').v
 let armed;
 $('list').onclick=e=>{
  const ed=e.target.closest('[data-edit]');
- if(ed){const x=rows.find(v=>v.id===ed.dataset.edit),de=n=>String(n).replace('.',',');editId=x.id;$('date').value=x.date;$('amount').value=de(x.amount);$('price').value=de(x.price);$('form').oninput();$('save').textContent='Änderung speichern';$('stopEdit').hidden=false;$('form').scrollIntoView({behavior:'smooth'});return}
+ if(ed){const x=rows.find(v=>v.id===ed.dataset.edit),de=n=>String(n).replace('.',',');editId=x.id;$('date').value=x.date;$('amount').value=de(x.amount);$('price').value=de(x.price);$('note').value=x.note||'';$('form').oninput();$('save').textContent='Änderung speichern';$('stopEdit').hidden=false;$('form').scrollIntoView({behavior:'smooth'});return}
  const b=e.target.closest('[data-del]');if(!b)return;
  if(armed===b.dataset.del){F.deleteDoc(F.doc(col,armed));return}
  armed=b.dataset.del;b.textContent='Ja?';setTimeout(()=>{armed=null;b.textContent='✕'},3000)};
+navigator.serviceWorker?.register('sw.js');
 </script></body></html>
